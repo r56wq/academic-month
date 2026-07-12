@@ -1,0 +1,15 @@
+torch==2.6.0
+transformers==5.12.1
+peft==0.19.1
+accelerate==1.13.0
+datasets==5.0.0
+modelscope==1.38.0
+sentencepiece==0.2.1
+protobuf
+pyyaml
+safetensors
+tqdm
+numpy
+pillow
+matplotlib
+cairosvg

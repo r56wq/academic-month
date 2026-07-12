@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+logs/
+models/
+wandb/
+*.log
+adapter_tmp/
