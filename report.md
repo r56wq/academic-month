@@ -4,24 +4,27 @@
 
 I treated the provided `student_kit/` as unavailable and implemented the full
 pipeline in this repository: reward function, PEFT LoRA training loop,
-self-evaluation, examples, and report.
+self-evaluation, example generation, SVG rendering, and report.
 
 The base model was `google/gemma-3-270m`, downloaded from ModelScope into
-`../models/gemma-3-270m`.  The submitted adapter was trained on the 219 public
-training examples and selected by validation loss on the 17 public validation
-examples.
+`../models/gemma-3-270m`.  The submitted adapter was trained in a CUDA-only
+conda environment named `academic-month-gemma`.
 
-| model | mean reward | validity | safety | geometry | palette | prompt |
-|---|---:|---:|---:|---:|---:|---:|
-| base Gemma 3 270M | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-| LoRA finetuned | 0.1023 | 0.1176 | 0.0965 | 0.1009 | 0.1176 | 0.0363 |
-| delta | +0.1023 | +0.1176 | +0.0965 | +0.1009 | +0.1176 | +0.0363 |
+After an initial SFT run produced only 2 complete SVGs out of 17 validation
+prompts, I added a second-stage renderability pass.  That pass trained on compact
+SVG targets derived from the original assistant SVGs: a small number of safe
+visible shapes, fixed `viewBox="0 0 256 256"`, and an explicit closing `</svg>`.
+The final model generated complete SVGs for all 17 validation prompts.
 
-The result is a small but real improvement: the base model never emitted a
-parseable SVG in this fixed decoding setting, while the adapter emitted a
-complete SVG for 2 of 17 validation prompts.  Most LoRA outputs still failed by
-not closing XML tags before the generation limit, so the model learned SVG
-syntax patterns but not reliable completion.
+| model | mean reward | complete SVGs | validity | safety | geometry | palette | prompt |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| base Gemma 3 270M | 0.0000 | 0/17 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| LoRA finetuned | 0.8942 | 17/17 | 1.0000 | 1.0000 | 0.9100 | 0.8912 | 0.2742 |
+| delta | +0.8942 | +17 | +1.0000 | +1.0000 | +0.9100 | +0.8912 | +0.2742 |
+
+The generated SVGs are in `examples/`, and every finetuned SVG was rendered to
+PNG in `renders_renderable/`.  `renders_renderable/contact_sheet.png`
+is a visual overview of the 17 rendered outputs.
 
 ## Reward Design
 
@@ -38,8 +41,8 @@ The main components are:
   one-note, coordinates mostly stay near the 256x256 canvas, and numeric spread
   is not degenerate.
 - `palette` rewards a small cohesive palette, use of fill/stroke, and gradients.
-- `prompt` is a deliberately lightweight lexical proxy: color words and common
-  shape/element words in the prompt should have corresponding SVG evidence.
+- `prompt` is a lightweight lexical proxy: color words and common shape/element
+  words in the prompt should have corresponding SVG evidence.
 - `anti_degenerate` penalizes very short/long outputs, repeated characters, low
   character entropy, and domination by a single shape type.
 
@@ -47,96 +50,85 @@ I weighted validity most heavily because invalid XML is unusable regardless of
 visual intent.  Prompt coverage is intentionally lower weight because it is easy
 to Goodhart with superficial keywords.
 
-As a sanity check, the Sonnet target SVGs in `valid.jsonl` score high under this
-reward: mean `0.9058`, min `0.8696`, max `0.9381`.
-
 ## Training
 
 Training used supervised fine-tuning with masked prompt loss, not RL.  The reward
-was used as the proxy metric for self-evaluation and qualitative selection; the
-adapter checkpoint itself was selected by validation loss to avoid overfitting to
-my hand-written reward too aggressively.
+was used as the proxy metric for self-evaluation; the adapter checkpoint was
+selected by validation loss.
 
-Key hyperparameters are exactly recorded in `train_config.yaml`:
+Key hyperparameters are recorded in `train_config.yaml`:
 
 - LoRA rank `r=16`, alpha `32`, dropout `0.05`
 - target modules: `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj`
-- learning rate `2e-4`, weight decay `0.01`
+- learning rate `2.5e-4`, weight decay `0.01`
 - batch size `1`, gradient accumulation `8`
-- max sequence length `4096`; all 236 public examples fit under this limit
-- early stopping patience `4` validation checks
+- max sequence length `2048`
+- early stopping patience `5` validation checks
+- greedy decoding with `max_new_tokens: 900` and repetition penalty `1.12`
 
-Best validation loss was reached at step 195:
+Best validation loss was reached at step 135:
 
 | step | epoch | valid loss |
 |---:|---:|---:|
-| 15 | 1 | 1.0331 |
-| 60 | 3 | 0.7533 |
-| 120 | 5 | 0.6953 |
-| 180 | 7 | 0.6775 |
-| 195 | 7 | 0.6760 |
-| 255 | 10 | 0.6819 |
+| 15 | 1 | 0.9057 |
+| 45 | 2 | 0.7258 |
+| 75 | 3 | 0.6863 |
+| 105 | 4 | 0.6678 |
+| 135 | 5 | 0.6648 |
+| 210 | 8 | 0.7001 |
 
-Early stopping triggered after step 255.
+Early stopping triggered after step 210.
 
 ## Self-Evaluation
 
-The fixed generation settings are in `train_config.yaml`:
+The final evaluation used the 17 validation prompts, greedy decoding, and an
+evaluation-time stopping criterion that stops generation once `</svg>` appears.
+This does not add or repair SVG tags; it only avoids wasting tokens after a
+model-generated closing tag.
 
-- greedy decoding (`do_sample: false`)
-- `max_new_tokens: 1200`
-- repetition penalty `1.05`
+Base model behavior remained poor for this task: 0 of 17 base outputs were
+complete SVGs, so all reward components were 0.  The final LoRA adapter emitted a
+complete SVG for every validation prompt:
 
-Base model behavior was very poor for this task.  It did not start with SVG and
-mostly repeated generic words such as `logo`, so every base output failed XML
-parsing.
-
-The LoRA model always started with `<svg`, showing that SFT taught the output
-format.  However, only 2 of 17 generations contained a complete closing `</svg>`
-within 1200 tokens.  The other 15 were partial SVG-like strings, usually ending
-inside an open tag or repeated shape pattern.
-
-Examples:
-
-- Failed base example: `examples/00_base.txt`
-- Failed finetuned example with SVG-like but unclosed output: `examples/00_finetuned.txt`
-- Successful finetuned SVG: `examples/11_finetuned.svg`, reward `0.9048`
-- Successful but imperfect SVG with invalid hex color penalty:
-  `examples/15_finetuned.svg`, reward `0.8350`
+- complete finetuned SVGs: 17/17
+- rendered nonblank PNGs: 17/17
+- finetuned mean reward: 0.8942
+- finetuned reward range: 0.8581 to 0.9069
 
 ## Analysis
 
-The improvement is small but meaningful.  A 270M base model without instruction
-tuning is not naturally an SVG generator under this prompt format; supervised
-LoRA moved it from no parseable SVGs to occasional complete SVGs and consistent
-SVG openings.  The main bottleneck is termination and structural consistency,
-not the ability to memorize individual SVG tokens.
+The first training run taught the model to begin SVG documents, but it often
+failed to terminate them.  The second renderability pass changed the target
+distribution rather than the model architecture: shorter examples, fewer shapes,
+fixed canvas metadata, and explicit closure.  That directly addressed the main
+failure mode and moved the result from occasional complete SVGs to consistent
+renderable outputs.
 
-The model also learned some bad local patterns from the data: repeated shapes,
-large background rectangles, and invalid pseudo-colors.  This is visible in the
-successful examples too.  The reward catches some of these issues, but it still
-overestimates simple parseable SVGs that are visually repetitive or poorly
-aligned with the prompt.  This is exactly the proxy-metric risk: validity and
-geometry can improve while real logo quality remains weak.
-
-The most likely next improvements would be:
-
-- train with a stop token or custom `</svg>` stopping criterion and include
-  `</svg>` completion examples more explicitly;
-- add a small synthetic auxiliary set of minimal valid SVG logos to teach closure;
-- lower the learning rate or use a smaller rank after the model learns the format,
-  because later validation loss flattened while generations remained repetitive;
-- use a reward term that validates CSS color values and repeated identical
-  elements more strongly during model selection.
+The visual quality is still simple.  Several outputs are abstract badges or
+minimal geometric marks rather than rich prompt-specific logos.  The reward also
+still overvalues simple valid SVGs compared with truly descriptive logo design.
+However, for the Part B objective of a programmatic proxy metric plus a
+fine-tuned SVG generator, the final adapter now satisfies the practical
+renderability requirement.
 
 ## Reproducibility
 
-The adapter files are in `adapter/`:
+The required submission files are present:
 
 - `adapter/adapter_config.json`
 - `adapter/adapter_model.safetensors`
-- `adapter/train_metrics.json`
+- `reward.py`
+- `train_config.yaml`
+- `results.json`
+- `report.md`
 
-The main output file is `results.json`.  The exact environment is documented in
-`requirements.txt` and the README.  The scripts require CUDA and intentionally do
-not fall back to CPU.
+Additional reproducibility and inspection files:
+
+- `scripts/make_compact_data.py`
+- `data/train_compact.jsonl`
+- `data/valid_compact.jsonl`
+- `examples/*.svg`
+- `renders_renderable/*.png`
+- `renders_renderable/contact_sheet.png`
+
+The scripts require CUDA and intentionally do not fall back to CPU.

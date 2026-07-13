@@ -31,7 +31,8 @@ def render_prompt(row: dict[str, Any]) -> str:
     user = message_content(row, "user").strip()
     instruction = (
         "Follow the system rules and output exactly one complete SVG document. "
-        "Do not add prose, markdown, or code fences."
+        "Keep the SVG compact, use a few clear vector shapes, and always finish "
+        "with the literal closing tag </svg>. Do not add prose, markdown, or code fences."
     )
     return (
         "<start_of_turn>user\n"

@@ -1,91 +1,76 @@
 {
-  "best_valid_loss": 0.6760072287391213,
-  "best_step": 195,
+  "best_valid_loss": 0.6647799172822166,
+  "best_step": 135,
   "history": [
     {
       "step": 15,
       "epoch": 1,
-      "valid_loss": 1.0331295448191025
+      "valid_loss": 0.9057252827812644
     },
     {
       "step": 30,
       "epoch": 2,
-      "valid_loss": 0.8538640246671789
+      "valid_loss": 0.7805116597343894
     },
     {
       "step": 45,
       "epoch": 2,
-      "valid_loss": 0.7863379786996281
+      "valid_loss": 0.7257921625586117
     },
     {
       "step": 60,
       "epoch": 3,
-      "valid_loss": 0.7533043798278359
+      "valid_loss": 0.7077471403514638
     },
     {
       "step": 75,
       "epoch": 3,
-      "valid_loss": 0.7297337055206299
+      "valid_loss": 0.6862650478587431
     },
     {
       "step": 90,
       "epoch": 4,
-      "valid_loss": 0.7138421640676611
+      "valid_loss": 0.6814525618272669
     },
     {
       "step": 105,
       "epoch": 4,
-      "valid_loss": 0.699526937568889
+      "valid_loss": 0.6678409804316128
     },
     {
       "step": 120,
       "epoch": 5,
-      "valid_loss": 0.6953276150366839
+      "valid_loss": 0.6720471206833335
     },
     {
       "step": 135,
       "epoch": 5,
-      "valid_loss": 0.6874109261176166
+      "valid_loss": 0.6647799172822166
     },
     {
       "step": 150,
       "epoch": 6,
-      "valid_loss": 0.6842402009403005
+      "valid_loss": 0.6659020465963027
     },
     {
       "step": 165,
       "epoch": 6,
-      "valid_loss": 0.6826327513245976
+      "valid_loss": 0.6664953810327193
     },
     {
       "step": 180,
       "epoch": 7,
-      "valid_loss": 0.6775047007729026
+      "valid_loss": 0.6794631007839652
     },
     {
       "step": 195,
       "epoch": 7,
-      "valid_loss": 0.6760072287391213
+      "valid_loss": 0.669825026217629
     },
     {
       "step": 210,
       "epoch": 8,
-      "valid_loss": 0.6867882854798261
-    },
-    {
-      "step": 225,
-      "epoch": 9,
-      "valid_loss": 0.6802386220763711
-    },
-    {
-      "step": 240,
-      "epoch": 9,
-      "valid_loss": 0.688620949492735
-    },
-    {
-      "step": 255,
-      "epoch": 10,
-      "valid_loss": 0.6819335187182707
+      "valid_loss": 0.7000623345375061
     }
   ],
   "train_examples": 219,

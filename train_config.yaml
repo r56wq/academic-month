@@ -1,16 +1,16 @@
 base_model: ../models/gemma-3-270m
 base_model_id: google/gemma-3-270m
-train_path: data/train.jsonl
-valid_path: data/valid.jsonl
+train_path: data/train_compact.jsonl
+valid_path: data/valid_compact.jsonl
 output_dir: adapter
-seed: 42
-max_length: 4096
-epochs: 12
+seed: 43
+max_length: 2048
+epochs: 18
 batch_size: 1
 grad_accum_steps: 8
-learning_rate: 0.0002
+learning_rate: 0.00025
 weight_decay: 0.01
-warmup_ratio: 0.06
+warmup_ratio: 0.04
 max_grad_norm: 1.0
 lora_r: 16
 lora_alpha: 32
@@ -25,10 +25,10 @@ target_modules:
   - down_proj
 eval_steps: 15
 logging_steps: 5
-patience: 4
+patience: 5
 generation:
-  max_new_tokens: 1200
+  max_new_tokens: 900
   do_sample: false
   temperature: 1.0
   top_p: 1.0
-  repetition_penalty: 1.05
+  repetition_penalty: 1.12

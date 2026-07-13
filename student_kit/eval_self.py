@@ -11,7 +11,7 @@ import torch
 import yaml
 from peft import PeftModel
 from tqdm.auto import tqdm
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, StoppingCriteria, StoppingCriteriaList
 
 from student_kit.common import prompt_text, read_jsonl, render_prompt
 from student_kit.reward import extract_svg, score_svg
@@ -42,9 +42,21 @@ def load_model(base_model: str, adapter: str | None = None) -> tuple[Any, Any, t
     return model, tokenizer, device
 
 
+class StopOnSvgClose(StoppingCriteria):
+    def __init__(self, tokenizer: Any, prompt_len: int) -> None:
+        self.tokenizer = tokenizer
+        self.prompt_len = prompt_len
+
+    def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor, **kwargs: Any) -> bool:
+        start = max(self.prompt_len, input_ids.shape[1] - 24)
+        tail = self.tokenizer.decode(input_ids[0, start:], skip_special_tokens=False)
+        return "</svg>" in tail.lower()
+
+
 @torch.no_grad()
 def generate_one(model: Any, tokenizer: Any, device: torch.device, prompt: str, gen_cfg: dict[str, Any]) -> str:
     inputs = tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(device)
+    prompt_len = inputs["input_ids"].shape[1]
     outputs = model.generate(
         **inputs,
         max_new_tokens=int(gen_cfg["max_new_tokens"]),
@@ -54,8 +66,9 @@ def generate_one(model: Any, tokenizer: Any, device: torch.device, prompt: str, 
         repetition_penalty=float(gen_cfg["repetition_penalty"]),
         pad_token_id=tokenizer.pad_token_id,
         eos_token_id=tokenizer.eos_token_id,
+        stopping_criteria=StoppingCriteriaList([StopOnSvgClose(tokenizer, prompt_len)]),
     )
-    new_tokens = outputs[0, inputs["input_ids"].shape[1] :]
+    new_tokens = outputs[0, prompt_len:]
     text = tokenizer.decode(new_tokens, skip_special_tokens=False)
     text = text.split("<end_of_turn>", 1)[0]
     if tokenizer.eos_token:
@@ -106,20 +119,28 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="train_config.yaml")
     parser.add_argument("--output", default="results.json")
+    parser.add_argument("--examples-dir", default="examples")
+    parser.add_argument("--models", choices=["both", "base", "finetuned"], default="both")
     args = parser.parse_args()
 
     cfg = load_yaml(args.config)
     rows = read_jsonl(cfg["valid_path"])
     gen_cfg = cfg["generation"]
-    examples_dir = Path("examples")
+    examples_dir = Path(args.examples_dir)
 
-    base = evaluate_model("base", cfg["base_model"], rows, gen_cfg, None, examples_dir)
-    finetuned = evaluate_model("finetuned", cfg["base_model"], rows, gen_cfg, cfg["output_dir"], examples_dir)
-    delta = {
-        key: finetuned["summary"][key] - base["summary"][key]
-        for key in finetuned["summary"]
-        if key != "count"
-    }
+    base = None
+    finetuned = None
+    if args.models in {"both", "base"}:
+        base = evaluate_model("base", cfg["base_model"], rows, gen_cfg, None, examples_dir)
+    if args.models in {"both", "finetuned"}:
+        finetuned = evaluate_model("finetuned", cfg["base_model"], rows, gen_cfg, cfg["output_dir"], examples_dir)
+    delta = {}
+    if base is not None and finetuned is not None:
+        delta = {
+            key: finetuned["summary"][key] - base["summary"][key]
+            for key in finetuned["summary"]
+            if key != "count"
+        }
     result = {
         "base_model_id": cfg["base_model_id"],
         "valid_path": cfg["valid_path"],
@@ -129,7 +150,12 @@ def main() -> None:
         "delta": delta,
     }
     Path(args.output).write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps({"base": base["summary"], "finetuned": finetuned["summary"], "delta": delta}, indent=2), flush=True)
+    printable = {"delta": delta}
+    if base is not None:
+        printable["base"] = base["summary"]
+    if finetuned is not None:
+        printable["finetuned"] = finetuned["summary"]
+    print(json.dumps(printable, indent=2), flush=True)
 
 
 if __name__ == "__main__":
