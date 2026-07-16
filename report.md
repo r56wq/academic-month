@@ -106,5 +106,3 @@ base 模型在这个任务上表现很差：17 个输出里没有一个是完整
 - `examples/*.svg`
 - `renders_renderable/*.png`
 - `renders_renderable/contact_sheet.png`
-
-这些脚本需要 CUDA，没有提供 CPU fallback。
